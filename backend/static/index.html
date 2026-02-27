@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <title>AGV Warehouse Simulation</title>
@@ -10,65 +10,34 @@
 <body>
 <div class="app">
 
-  <!-- HEADER -->
-  <header class="header">
-    <div class="title-section">
-      <h1>Warehouse AGV Control System</h1>
-      <p class="subtitle">ERP → WMS → AGV → Delivery Simulation</p>
-    </div>
-
-    <div class="controls">
-      <div class="input-group">
-        <label>WMS Location (Rack)</label>
-        <input id="pickup" placeholder="Ex: 2,3">
-      </div>
-
-      <div class="input-group">
-        <label>Delivery Point</label>
-        <input id="delivery" placeholder="Ex: 8,6">
-      </div>
-
-      <button id="createOrder">Create Transport Order</button>
-      <button id="resetBtn" class="secondary">Reset AGV</button>
-    </div>
+  <header>
+    <h1>Warehouse AGV Control System</h1>
+    <p>ERP → WMS → AGV Simulation</p>
   </header>
 
-  <!-- MAIN CONTENT -->
   <main>
-
-    <!-- GRID AREA -->
+    <!-- GRID -->
     <section class="left">
-      <div class="warehouse-label">Warehouse Layout</div>
       <div id="grid" class="grid"></div>
-      <div class="legend">
-        <span class="legend-box agv-color"></span> AGV
-        <span class="legend-box rack-color"></span> WMS Rack
-        <span class="legend-box pickup-color"></span> Pickup Zone
-        <span class="legend-box delivery-color"></span> Delivery Zone
-      </div>
     </section>
 
-    <!-- RIGHT PANEL -->
+    <!-- CONTROL -->
     <aside class="right">
-      <h2>Active Orders</h2>
-      <ul id="ordersList"></ul>
+      <h3>Create Order</h3>
 
-      <div class="status-panel">
-        <h3>AGV Status</h3>
-        <div id="statusBox" class="status-box">
-          IDLE
-        </div>
-      </div>
+      <label>Pickup (row,col)</label>
+      <input id="pickup" placeholder="5,7">
+
+      <label>Delivery (row,col)</label>
+      <input id="delivery" placeholder="18,8">
+
+      <button id="createOrder">Create Order</button>
+      <button id="resetBtn">Reset</button>
+
+      <h3>Status</h3>
+      <div id="statusBox">System Ready</div>
     </aside>
-
   </main>
-
-  <!-- FOOTER -->
-  <footer>
-    <small>
-      AGV automatically moves to WMS rack, picks product, and delivers to destination.
-    </small>
-  </footer>
 
 </div>
 

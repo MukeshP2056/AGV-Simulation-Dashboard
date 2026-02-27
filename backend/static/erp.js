@@ -4,15 +4,23 @@
 
 const REFRESH_INTERVAL = 3000;
 
-// On page load
+// ================= DELIVERY POINTS =================
+const DELIVERY_POINTS = [
+    [1, 18],
+    [7, 18]
+];
+
+// =====================================
+// ON PAGE LOAD
+// =====================================
 window.onload = () => {
     loadAll();
     loadWMSProducts();
     loadOrdersTable();
+    loadDeliveryPoints();
     setInterval(refreshLiveData, REFRESH_INTERVAL);
 };
 
-// Only refresh dynamic things
 function refreshLiveData() {
     loadAll();
     loadOrdersTable();
@@ -62,7 +70,7 @@ async function loadOrderCount() {
         const data = await res.json();
 
         const active = data.filter(
-            o => o.status !== "COMPLETED" && o.status !== "FAILED"
+            o => o.status !== "completed" && o.status !== "failed"
         ).length;
 
         el.innerText = `${active} Active Orders`;
@@ -76,16 +84,24 @@ async function loadOrderCount() {
 // AGV STATUS KPI
 // =====================================
 async function loadAgvStatus() {
-    const el = document.getElementById("kpiAgv");
-
     try {
         const res = await fetch("/api/agv");
         const data = await res.json();
 
-        el.innerText = data.status.toUpperCase();
+        document.getElementById("kpiAgv").innerText =
+            data.status.toUpperCase();
+
+        document.getElementById("agvRow").innerText = data.r;
+        document.getElementById("agvCol").innerText = data.c;
+        document.getElementById("agvOrder").innerText =
+            data.current_order || "None";
+
+        const badge = document.getElementById("agvStatusBadge");
+        badge.innerText = data.status.toUpperCase();
+        badge.className = "status-badge " + data.status;
 
     } catch {
-        el.innerText = "Unavailable";
+        document.getElementById("kpiAgv").innerText = "Unavailable";
     }
 }
 
@@ -106,6 +122,23 @@ function showSection(sectionId) {
 }
 
 // =====================================
+// LOAD DELIVERY POINTS
+// =====================================
+function loadDeliveryPoints() {
+    const select = document.getElementById("deliverySelect");
+    if (!select) return;
+
+    select.innerHTML = "";
+
+    DELIVERY_POINTS.forEach((p, i) => {
+        const opt = document.createElement("option");
+        opt.value = JSON.stringify(p);
+        opt.textContent = `Dock ${i + 1} → (${p[0]}, ${p[1]})`;
+        select.appendChild(opt);
+    });
+}
+
+// =====================================
 // LOAD WMS PRODUCTS
 // =====================================
 async function loadWMSProducts() {
@@ -123,7 +156,7 @@ async function loadWMSProducts() {
         const available = products.filter(p => p.quantity > 0);
 
         if (available.length === 0) {
-            select.innerHTML = `<option value="">No stock available</option>`;
+            select.innerHTML = `<option>No stock available</option>`;
             info.innerHTML = "<p>No available inventory</p>";
             return;
         }
@@ -157,7 +190,6 @@ async function loadWMSProducts() {
 // SHOW PRODUCT DETAILS
 // =====================================
 function showSelectedProductInfo() {
-
     const select = document.getElementById("pickupSelect");
     const info = document.getElementById("productInfo");
 
@@ -176,155 +208,97 @@ function showSelectedProductInfo() {
     `;
 }
 
-// Auto update product info
-document.addEventListener("change", function(e){
-    if (e.target.id === "pickupSelect") {
-        showSelectedProductInfo();
-    }
-});
-
 // =====================================
 // CREATE ORDER
 // =====================================
 async function createOrderERP() {
-
     const select = document.getElementById("pickupSelect");
+    const deliverySelect = document.getElementById("deliverySelect");
     const msg = document.getElementById("orderMsg");
 
-    if (!select || !select.value) {
-        msg.innerText = "❌ No product selected";
-        msg.style.color = "red";
-        return;
-    }
-
     const pickupData = JSON.parse(select.value);
+    const [dr, dc] = JSON.parse(deliverySelect.value);
 
-    const dr = document.getElementById("deliveryRow").value;
-    const dc = document.getElementById("deliveryCol").value;
+    const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            pickup: [pickupData.row, pickupData.col],
+            delivery: [dr, dc]
+        })
+    });
 
-    if (!dr || !dc) {
-        msg.innerText = "❌ Enter delivery location";
-        msg.style.color = "red";
-        return;
-    }
+    const data = await res.json();
+    msg.innerText = `✅ Order Created (ID: ${data.order_id})`;
+    msg.style.color = "green";
 
-    try {
-        const res = await fetch("/api/orders", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                pickup: [pickupData.row, pickupData.col],
-                delivery: [Number(dr), Number(dc)]
-            })
-        });
-
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-
-        msg.innerText = `✅ Order Created (ID: ${data.order_id})`;
-        msg.style.color = "green";
-
-        document.getElementById("deliveryRow").value = "";
-        document.getElementById("deliveryCol").value = "";
-
-        loadOrdersTable();
-        loadWMSProducts();
-
-    } catch (err) {
-        msg.innerText = "❌ Failed to create order";
-        msg.style.color = "red";
-        console.error(err);
-    }
+    loadOrdersTable();
 }
 
 // =====================================
-// LOAD ORDERS TABLE
+// LOAD ORDERS TABLE (STATUS FIX ONLY)
 // =====================================
 async function loadOrdersTable() {
-
     const tbody = document.getElementById("ordersTable");
 
-    try {
-        const res = await fetch("/api/orders");
-        const orders = await res.json();
+    const res = await fetch("/api/orders");
+    const orders = await res.json();
 
-        tbody.innerHTML = "";
+    tbody.innerHTML = "";
 
-        if (!orders || orders.length === 0) {
-            tbody.innerHTML =
-                `<tr><td colspan="5">No orders available</td></tr>`;
-            return;
-        }
-
-        orders.forEach(order => {
-
-            const canExecute = order.status === "CREATED";
-
-            const tr = document.createElement("tr");
-
-            tr.innerHTML = `
-                <td>${order.id}</td>
-                <td>(${order.pickup_row || order.pickup_r}, ${order.pickup_col || order.pickup_c})</td>
-                <td>(${order.delivery_row || order.delivery_r}, ${order.delivery_col || order.delivery_c})</td>
-                <td>${order.status}</td>
-                <td>
-                    ${
-                        order.status === "CREATED"
-                        ? `<button onclick="executeOrder(${order.id})">▶ Execute</button>`
-                        : "—"
-                    }
-                </td>
-            `;
-
-            tbody.appendChild(tr);
-        });
-
-    } catch (err) {
-        console.error("Order load error:", err);
-        tbody.innerHTML =
-            `<tr><td colspan="5">Error loading orders</td></tr>`;
+    if (!orders.length) {
+        tbody.innerHTML = `<tr><td colspan="5">No orders available</td></tr>`;
+        return;
     }
+
+    orders.forEach(order => {
+        const tr = document.createElement("tr");
+
+        tr.innerHTML = `
+            <td>${order.id}</td>
+            <td>(${order.pickup_r}, ${order.pickup_c})</td>
+            <td>(${order.delivery_r}, ${order.delivery_c})</td>
+            <td>${order.status}</td>
+            <td>
+                ${
+                    order.status === "pending"
+                    ? `
+                        <button onclick="executeOrder(${order.id})">▶ Execute</button>
+                        <button onclick="deleteOrder(${order.id})" class="danger-btn">
+                            ❌ Delete
+                        </button>
+                    `
+                    : order.status === "failed" || order.status === "completed"
+                    ? `
+                        <button onclick="deleteOrder(${order.id})" class="danger-btn">
+                            ❌ Delete
+                        </button>
+                    `
+                    : "—"
+                }
+            </td>
+        `;
+
+        tbody.appendChild(tr);
+    });
+}
+
+// =====================================
+// DELETE ORDER
+// =====================================
+async function deleteOrder(orderId) {
+    if (!confirm(`Delete order #${orderId}?`)) return;
+
+    await fetch(`/api/orders/${orderId}`, { method: "DELETE" });
+
+    alert("✅ Order deleted");
+    loadOrdersTable();
 }
 
 // =====================================
 // EXECUTE ORDER
 // =====================================
 async function executeOrder(orderId) {
-
-    if (!confirm("Execute this order?")) return;
-
-    try {
-        const res = await fetch(`/api/execute-order/${orderId}`, {
-            method: "POST"
-        });
-
-        const result = await res.json();
-        if (!res.ok) throw new Error(result.error);
-
-        alert(result.message);
-
-        loadOrdersTable();
-        loadAgvStatus();
-
-    } catch (err) {
-        alert("Execution failed");
-        console.error(err);
-    }
+    await fetch(`/api/execute-order/${orderId}`, { method: "POST" });
+    loadOrdersTable();
 }
-
-
-async function loadAgvStatus() {
-    const res = await fetch("/api/agv");
-    const data = await res.json();
-
-    document.getElementById("agvRow").innerText = data.r;
-    document.getElementById("agvCol").innerText = data.c;
-    document.getElementById("agvOrder").innerText = data.current_order || "None";
-
-    const badge = document.getElementById("agvStatusBadge");
-    badge.innerText = data.status.toUpperCase();
-
-    badge.className = "status-badge " + data.status;
-}
-
-setInterval(loadAgvStatus, 1000);

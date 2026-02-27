@@ -1,13 +1,11 @@
-# app.py
-
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from pathlib import Path
 import threading
 import time
 
+from config import GRID, AGV_STARTS
 from astar import astar
-from config import GRID, AGV_START
 
 from models import (
     init_db,
@@ -18,7 +16,9 @@ from models import (
     list_products,
     update_product_qty,
     rack_location_exists,
-    get_order_by_id
+    get_order_by_id,
+    delete_product,
+    delete_order
 )
 
 # --------------------------------
@@ -31,16 +31,17 @@ app = Flask(__name__, static_folder=str(STATIC_DIR))
 CORS(app)
 
 # --------------------------------
-# AGV STATE
+# MULTI-AGV STATE
 # --------------------------------
-agv_state = {
-    "r": AGV_START[0],
-    "c": AGV_START[1],
-    "status": "idle",   # idle | moving_to_pickup | loading | moving_to_delivery | unloading
-    "current_order": None
+agv_lock = threading.Lock()
+
+agvs = {
+    1: {"id": 1, "r": AGV_STARTS[1][0], "c": AGV_STARTS[1][1], "status": "idle", "current_order": None},
+    2: {"id": 2, "r": AGV_STARTS[2][0], "c": AGV_STARTS[2][1], "status": "idle", "current_order": None},
+    3: {"id": 3, "r": AGV_STARTS[3][0], "c": AGV_STARTS[3][1], "status": "idle", "current_order": None}
 }
 
-# Initialize database
+# Initialize DB
 init_db()
 
 # --------------------------------
@@ -50,16 +51,13 @@ init_db()
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
 
-
 @app.route("/erp")
 def erp():
     return send_from_directory(STATIC_DIR, "erp.html")
 
-
 @app.route("/inventory")
 def inventory():
     return send_from_directory(STATIC_DIR, "inventory.html")
-
 
 @app.route("/static/<path:filename>")
 def static_files(filename):
@@ -72,20 +70,18 @@ def static_files(filename):
 def api_grid():
     return jsonify(GRID)
 
-
 @app.route("/api/plan", methods=["POST"])
 def api_plan():
     data = request.json
-    path = astar(GRID, data["start"], data["goal"])
+    path = astar(GRID, tuple(data["start"]), tuple(data["goal"]))
     return jsonify({"path": path})
 
 # --------------------------------
-# INVENTORY
+# INVENTORY APIs
 # --------------------------------
 @app.route("/api/inventory", methods=["GET"])
 def inventory_list():
     return jsonify(list_products())
-
 
 @app.route("/api/inventory", methods=["POST"])
 def inventory_add():
@@ -108,21 +104,26 @@ def inventory_add():
         int(data["col_loc"])
     )
 
-    return jsonify({"message": "Product added"})
-
+    return jsonify({"message": "Product added"}), 201
 
 @app.route("/api/inventory/<int:pid>", methods=["PUT"])
 def inventory_update(pid):
     update_product_qty(pid, int(request.json["quantity"]))
     return jsonify({"message": "Quantity updated"})
 
+@app.route("/api/inventory/<int:pid>", methods=["DELETE"])
+def inventory_delete(pid):
+    if not delete_product(pid):
+        return jsonify({"error": "Product not found"}), 404
+
+    return jsonify({"message": "Product deleted successfully"}), 200
+
 # --------------------------------
-# ORDERS
+# ORDERS APIs
 # --------------------------------
 @app.route("/api/orders", methods=["GET"])
 def orders_list():
     return jsonify(list_orders())
-
 
 @app.route("/api/orders", methods=["POST"])
 def orders_create():
@@ -130,45 +131,84 @@ def orders_create():
     order_id = create_order(data["pickup"], data["delivery"])
     return jsonify({"order_id": order_id})
 
+# ✅ FIXED DELETE LOGIC
+@app.route("/api/orders/<int:order_id>", methods=["DELETE"])
+def orders_delete(order_id):
+
+    order = get_order_by_id(order_id)
+
+    if not order:
+        return jsonify({"error": "Order not found"}), 404
+
+    # ❌ Block ONLY running orders
+    if order["status"] == "in_progress":
+        return jsonify({"error": "Cannot delete running order"}), 400
+
+    delete_order(order_id)
+    return jsonify({"message": "Order deleted successfully"}), 200
+
 # --------------------------------
-# AGV STATUS
+# AGV STATUS (ERP USES THIS)
 # --------------------------------
-@app.route("/api/agv")
+@app.route("/api/agv", methods=["GET"])
 def agv_status():
-    return jsonify(agv_state)
+    agv = list(agvs.values())[0]  # Primary AGV for dashboard
+    return jsonify({
+        "status": agv["status"],
+        "r": agv["r"],
+        "c": agv["c"],
+        "current_order": agv["current_order"]
+    })
+
+# --------------------------------
+# AGV SELECTION
+# --------------------------------
+def find_nearest_idle_agv(target):
+    idle_agvs = [a for a in agvs.values() if a["status"] == "idle"]
+    if not idle_agvs:
+        return None
+
+    return min(
+        idle_agvs,
+        key=lambda a: abs(a["r"] - target[0]) + abs(a["c"] - target[1])
+    )
 
 # --------------------------------
 # AGV MOVEMENT ENGINE
 # --------------------------------
-def run_agv(path_to_pickup, path_to_delivery, order_id):
+def run_agv(agv_id, path_to_pickup, path_to_delivery, order_id):
+    agv = agvs[agv_id]
 
-    agv_state["status"] = "moving_to_pickup"
-    agv_state["current_order"] = order_id
+    with agv_lock:
+        agv["status"] = "moving"
+        agv["current_order"] = order_id
 
-    # Move to pickup
     for r, c in path_to_pickup[1:]:
-        agv_state["r"] = r
-        agv_state["c"] = c
-        time.sleep(0.15)
+        with agv_lock:
+            agv["r"] = r
+            agv["c"] = c
+        time.sleep(0.2)
 
-    # Simulate loading
-    agv_state["status"] = "loading"
+    with agv_lock:
+        agv["status"] = "loading"
     time.sleep(1)
 
-    # Move to delivery
-    agv_state["status"] = "moving_to_delivery"
+    with agv_lock:
+        agv["status"] = "moving"
+
     for r, c in path_to_delivery[1:]:
-        agv_state["r"] = r
-        agv_state["c"] = c
-        time.sleep(0.15)
+        with agv_lock:
+            agv["r"] = r
+            agv["c"] = c
+        time.sleep(0.2)
 
-    # Simulate unloading
-    agv_state["status"] = "unloading"
+    with agv_lock:
+        agv["status"] = "unloading"
     time.sleep(1)
 
-    # Finish
-    agv_state["status"] = "idle"
-    agv_state["current_order"] = None
+    with agv_lock:
+        agv["status"] = "idle"
+        agv["current_order"] = None
 
     update_order_status(order_id, "completed")
 
@@ -179,41 +219,39 @@ def run_agv(path_to_pickup, path_to_delivery, order_id):
 def execute_order(order_id):
 
     order = get_order_by_id(order_id)
-
     if not order:
         return jsonify({"error": "Order not found"}), 404
 
     if order["status"] != "pending":
         return jsonify({"error": "Order already processed"}), 400
 
-    if agv_state["status"] != "idle":
-        return jsonify({"error": "AGV is busy"}), 400
-
-    update_order_status(order_id, "in_progress")
-
-    start = (agv_state["r"], agv_state["c"])
     pickup = (order["pickup_r"], order["pickup_c"])
     delivery = (order["delivery_r"], order["delivery_c"])
 
-    # Plan path to pickup
-    path1 = astar(GRID, start, pickup)
+    agv = find_nearest_idle_agv(pickup)
+    if not agv:
+        return jsonify({"error": "No idle AGVs"}), 400
 
-    # Plan path to delivery
-    path2 = astar(GRID, pickup, delivery)
+    update_order_status(order_id, "in_progress")
 
-    if not path1 or not path2:
+    start = (agv["r"], agv["c"])
+    path_to_pickup = astar(GRID, start, pickup)
+    path_to_delivery = astar(GRID, pickup, delivery)
+
+    if not path_to_pickup or not path_to_delivery:
         update_order_status(order_id, "failed")
         return jsonify({"error": "Path planning failed"}), 500
 
-    # Start AGV movement thread
-    t = threading.Thread(
+    threading.Thread(
         target=run_agv,
-        args=(path1, path2, order_id),
+        args=(agv["id"], path_to_pickup, path_to_delivery, order_id),
         daemon=True
-    )
-    t.start()
+    ).start()
 
-    return jsonify({"message": "Order sent to AGV"})
+    return jsonify({
+        "message": "Order assigned",
+        "agv_id": agv["id"]
+    })
 
 # --------------------------------
 # RUN SERVER

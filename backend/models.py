@@ -109,7 +109,6 @@ def get_order_by_id(order_id):
 
     cur.close()
     conn.close()
-
     return dict(row) if row else None
 
 
@@ -125,6 +124,27 @@ def update_order_status(order_id, status):
     conn.commit()
     cur.close()
     conn.close()
+
+
+# ✅ NEW: DELETE ORDER
+def delete_order(order_id):
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("SELECT id FROM orders WHERE id = ?", (order_id,))
+    exists = cur.fetchone()
+
+    if not exists:
+        cur.close()
+        conn.close()
+        return False
+
+    cur.execute("DELETE FROM orders WHERE id = ?", (order_id,))
+    conn.commit()
+
+    cur.close()
+    conn.close()
+    return True
 
 
 # -----------------------------------
@@ -178,6 +198,26 @@ def update_product_qty(product_id, qty):
     conn.commit()
     cur.close()
     conn.close()
+
+
+def delete_product(product_id):
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("SELECT id FROM inventory WHERE id = ?", (product_id,))
+    exists = cur.fetchone()
+
+    if not exists:
+        cur.close()
+        conn.close()
+        return False
+
+    cur.execute("DELETE FROM inventory WHERE id = ?", (product_id,))
+    conn.commit()
+
+    cur.close()
+    conn.close()
+    return True
 
 
 def rack_location_exists(zone, rack, r, c):

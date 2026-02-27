@@ -1,249 +1,205 @@
-// main.js - WAREHOUSE AGV PROFESSIONAL VERSION
-
-const gridEl = document.getElementById('grid');
-const ordersListEl = document.getElementById('ordersList');
-const statusBox = document.getElementById('statusBox');
-const createOrderBtn = document.getElementById('createOrder');
-const resetBtn = document.getElementById('resetBtn');
-const pickupInput = document.getElementById('pickup');
-const deliveryInput = document.getElementById('delivery');
+const gridEl = document.getElementById("grid");
+const statusBox = document.getElementById("statusBox");
+const pickupInput = document.getElementById("pickup");
+const deliveryInput = document.getElementById("delivery");
 
 let GRID = [];
-const ROWS = 9;
-const COLS = 9;
+let ROWS = 0;
+let COLS = 0;
 
-// Define warehouse zones
-const WMS_ZONE = { startCol: 0, endCol: 2 };      // Rack area
-const DELIVERY_ZONE = { startCol: 6, endCol: 8 }; // Delivery area
+/* ================= ZONES ================= */
+const ZONES = {
+  A: [
+    [13,2],[13,3],[13,4],[12,2],[12,3],[12,4],
+    [13,6],[13,7],[13,8],[12,6],[12,7],[12,8]
+  ],
+  B: [
+    [10,2],[10,3],[10,4],[9,2],[9,3],[9,4],
+    [10,6],[10,7],[10,8],[9,6],[9,7],[9,8]
+  ],
+  C: [
+    [6,2],[6,3],[6,4],[5,2],[5,3],[5,4],
+    [6,6],[6,7],[6,8],[5,6],[5,7],[5,8]
+  ],
+  D: [
+    [3,2],[3,3],[3,4],[2,2],[2,3],[2,4],
+    [3,6],[3,7],[3,8],[2,6],[2,7],[2,8]
+  ]
+};
 
-let agv = { r: 8, c: 0, element: null, status: "IDLE" };
+/* ================= PICKUP POINTS ================= */
+const pickupPoints = [
+  [12,3],[12,7],
+  [9,3],[9,7],
+  [5,3],[5,7],
+  [2,3],[2,7]
+];
 
-// --------------------------------------------------
-// FETCH GRID
-// --------------------------------------------------
+/* ================= DELIVERY POINTS ================= */
+const deliveryPoints = [
+  [1,18],
+  [7,18]
+];
+
+/* ================= MOVING OBSTACLE PATH ================= */
+const movingObstaclePath = [
+  [3,10],[3,11],[3,12],[3,13],[3,14],
+  [4,14],[5,14],[6,14],[7,14],
+  [7,13],[8,13],[9,13],[10,13],[11,13],
+  [11,12],[11,11],[11,10],
+  [10,10],[9,10],[9,9],[8,9],
+  [7,9],[7,10],[6,10],[5,10],[4,10],
+  [3,10]
+];
+
+let movingObstacleEl = null;
+let obstacleIndex = 0;
+
+/* ================= FETCH GRID ================= */
 async function fetchGrid() {
-  const res = await fetch('/api/grid');
+  const res = await fetch("/api/grid");
   GRID = await res.json();
+  ROWS = GRID.length;
+  COLS = GRID[0].length;
 }
 
-// --------------------------------------------------
-// RENDER GRID
-// --------------------------------------------------
+/* ================= RENDER GRID ================= */
 function renderGrid() {
-  gridEl.innerHTML = '';
+  gridEl.innerHTML = "";
+  gridEl.style.gridTemplateColumns = `repeat(${COLS}, 40px)`;
 
-  for (let r = 0; r < ROWS; r++) {
+  for (let vr = ROWS - 1; vr >= 0; vr--) {
     for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
 
-      const cell = document.createElement('div');
-      cell.className = 'cell free';
+      if (GRID[vr][c] === 1) cell.classList.add("wall");
 
-      // Warehouse rack zone
-      if (c >= WMS_ZONE.startCol && c <= WMS_ZONE.endCol && r <= 6) {
-        cell.classList.add('pickup'); // green racks
-      }
+      const userRow = ROWS - vr;
+      const userCol = c + 1;
+      cell.textContent = `${userRow},${userCol}`;
 
-      // Delivery zone
-      if (c >= DELIVERY_ZONE.startCol && r >= 6) {
-        cell.classList.add('delivery');
-      }
+      /* ZONES */
+      Object.entries(ZONES).forEach(([zone, coords]) => {
+        coords.forEach(([r, col]) => {
+          if (r === userRow && col === userCol) {
+            cell.style.background =
+              zone === "A" ? "#fde68a" :
+              zone === "B" ? "#bfdbfe" :
+              zone === "C" ? "#bbf7d0" :
+              "#fecaca";
+          }
+        });
+      });
 
-      cell.dataset.r = r;
-      cell.dataset.c = c;
-      cell.textContent = `${r},${c}`;
+      /* PICKUP */
+      pickupPoints.forEach(([r, col]) => {
+        if (r === userRow && col === userCol) {
+          cell.style.outline = "3px solid #16a34a";
+          cell.style.fontWeight = "bold";
+        }
+      });
+
+      /* DELIVERY */
+      deliveryPoints.forEach(([r, col]) => {
+        if (r === userRow && col === userCol) {
+          cell.style.background = "#fb923c";
+          cell.style.fontWeight = "bold";
+        }
+      });
 
       gridEl.appendChild(cell);
-
-      // Auto fill pickup/delivery inputs
-      cell.addEventListener('click', () => {
-        if (!pickupInput.value) pickupInput.value = `${r},${c}`;
-        else if (!deliveryInput.value) deliveryInput.value = `${r},${c}`;
-      });
     }
   }
 
-  if (!agv.element) {
-    const el = document.createElement('div');
-    el.className = 'agv';
-    el.textContent = 'A';
-    agv.element = el;
-    gridEl.appendChild(el);
-  }
-
-  placeAgvAt(agv.r, agv.c);
-}
-
-// --------------------------------------------------
-// PLACE AGV
-// --------------------------------------------------
-function placeAgvAt(r, c) {
-  const index = r * COLS + c;
-  const cellNode = gridEl.children[index];
-  if (!cellNode) return;
-
-  const cellRect = cellNode.getBoundingClientRect();
-  const gridRect = gridEl.getBoundingClientRect();
-
-  const left = cellRect.left - gridRect.left + cellRect.width / 2;
-  const top = cellRect.top - gridRect.top + cellRect.height / 2;
-
-  agv.element.style.left = left + 'px';
-  agv.element.style.top = top + 'px';
-}
-
-window.addEventListener('resize', () => placeAgvAt(agv.r, agv.c));
-
-// --------------------------------------------------
-// CREATE ORDER
-// --------------------------------------------------
-createOrderBtn.addEventListener('click', createOrderFromInputs);
-
-async function createOrderFromInputs() {
-
-  const p = parseInputCoord(pickupInput.value || '');
-  const d = parseInputCoord(deliveryInput.value || '');
-
-  if (!p || !d) {
-    alert('Enter valid coords like 3,2');
-    return;
-  }
-
-  const createRes = await fetch('/api/orders', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      pickup: [p.r, p.c],
-      delivery: [d.r, d.c]
-    })
-  });
-
-  const createJson = await createRes.json();
-
-  logStatus(`Order #${createJson.order_id} created`);
-  pickupInput.value = '';
-  deliveryInput.value = '';
-  await refreshOrders();
-}
-
-// --------------------------------------------------
-// EXECUTE ORDER
-// --------------------------------------------------
-window.executeOrder = async function(orderId) {
-
-  logStatus(`Sending Order #${orderId} to AGV`);
-  updateAgvStatus("MOVING TO PICKUP");
-
-  const res = await fetch(`/api/execute-order/${orderId}`, {
-    method: 'POST'
-  });
-
-  const data = await res.json();
-
-  if (data.error) {
-    logStatus(`Error: ${data.error}`);
-    updateAgvStatus("IDLE");
-  } else {
-    logStatus(`Order #${orderId} executing`);
-  }
-
-  await refreshOrders();
-}
-
-// --------------------------------------------------
-// POLL AGV
-// --------------------------------------------------
-async function pollAgv() {
-  const res = await fetch('/api/agv');
-  const data = await res.json();
-
-  // Update position
-  if (data.r !== agv.r || data.c !== agv.c) {
-    agv.r = data.r;
-    agv.c = data.c;
-    placeAgvAt(agv.r, agv.c);
-  }
-
-  // Update status ONLY if changed
-  if (data.status && data.status !== agv.status) {
-    agv.status = data.status;
-    showAgvStatus(data.status);
-  }
-}
-
-// --------------------------------------------------
-// PARSE COORD
-// --------------------------------------------------
-function parseInputCoord(str) {
-  const parts = str.split(',').map(s => s.trim());
-  if (parts.length !== 2) return null;
-
-  const r = parseInt(parts[0], 10);
-  const c = parseInt(parts[1], 10);
-
-  if (Number.isNaN(r) || Number.isNaN(c)) return null;
-  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
-
-  return { r, c };
-}
-
-// --------------------------------------------------
-// REFRESH ORDERS
-// --------------------------------------------------
-async function refreshOrders() {
-  const res = await fetch('/api/orders');
-  const rows = await res.json();
-
-  ordersListEl.innerHTML = '';
-
-  rows.forEach(r => {
-    const li = document.createElement('li');
-    li.className = 'order-item';
-
-    li.innerHTML = `
-      <strong>Order #${r.id}</strong><br>
-      From: ${r.pickup_r},${r.pickup_c}
-      → To: ${r.delivery_r},${r.delivery_c}<br>
-      Status: <b>${r.status.toUpperCase()}</b><br>
-      ${r.status === 'pending'
-        ? `<button onclick="executeOrder(${r.id})">▶ Execute</button>`
-        : ''}
-    `;
-
-    ordersListEl.appendChild(li);
+  requestAnimationFrame(() => {
+    renderAgvs();
+    initMovingObstacle();
   });
 }
 
-// --------------------------------------------------
-// STATUS
-// --------------------------------------------------
-function logStatus(msg) {
-  const t = new Date().toLocaleTimeString();
-  statusBox.textContent = `[${t}] ${msg}\n` + statusBox.textContent;
+/* ================= AGVS ================= */
+const agvs = [
+  { id: 1, row: 2, col: 18, color: "#2563eb", el: null },
+  { id: 2, row: 4, col: 18, color: "#16a34a", el: null },
+  { id: 3, row: 6, col: 18, color: "#dc2626", el: null }
+];
+
+function renderAgvs() {
+  agvs.forEach(agv => {
+    if (!agv.el) {
+      const el = document.createElement("div");
+      el.className = "agv";
+      el.textContent = `A${agv.id}`;
+      el.style.background = agv.color;
+      gridEl.appendChild(el);
+      agv.el = el;
+    }
+    placeAgv(agv);
+  });
 }
 
-function showAgvStatus(status) {
-  document.getElementById("statusBox").textContent =
-    `AGV STATUS: ${status}`;
+function placeAgv(agv) {
+  const domRow = ROWS - agv.row;
+  const domCol = agv.col - 1;
+  const index = domRow * COLS + domCol;
+  const cell = gridEl.children[index];
+  if (!cell) return;
+
+  const cr = cell.getBoundingClientRect();
+  const gr = gridEl.getBoundingClientRect();
+
+  agv.el.style.left = cr.left - gr.left + cr.width / 2 + "px";
+  agv.el.style.top  = cr.top  - gr.top  + cr.height / 2 + "px";
 }
 
-// --------------------------------------------------
-// RESET
-// --------------------------------------------------
-resetBtn.addEventListener('click', () => {
-  agv.r = 8;
-  agv.c = 0;
-  placeAgvAt(agv.r, agv.c);
-  updateAgvStatus("IDLE");
-  logStatus('AGV reset to parking position');
-});
+/* ================= MOVING OBSTACLE ================= */
+function initMovingObstacle() {
+  if (!movingObstacleEl) {
+    movingObstacleEl = document.createElement("div");
+    movingObstacleEl.className = "agv";
+    movingObstacleEl.style.background = "#000";
+    movingObstacleEl.textContent = "";
+    gridEl.appendChild(movingObstacleEl);
+  }
+  moveObstacle();
+}
 
-// --------------------------------------------------
-// INIT
-// --------------------------------------------------
+async function moveObstacle() {
+  while (true) {
+    const [r, c] = movingObstaclePath[obstacleIndex];
+    placeDynamic(movingObstacleEl, r, c);
+    obstacleIndex = (obstacleIndex + 1) % movingObstaclePath.length;
+    await new Promise(res => setTimeout(res, 3500));
+  }
+}
+
+function placeDynamic(el, row, col) {
+  const domRow = ROWS - row;
+  const domCol = col - 1;
+  const index = domRow * COLS + domCol;
+  const cell = gridEl.children[index];
+  if (!cell) return;
+
+  const cr = cell.getBoundingClientRect();
+  const gr = gridEl.getBoundingClientRect();
+
+  el.style.left = cr.left - gr.left + cr.width / 2 + "px";
+  el.style.top  = cr.top  - gr.top  + cr.height / 2 + "px";
+}
+
+/* ================= ORDERS ================= */
+document.getElementById("createOrder").onclick = () => {
+  statusBox.textContent =
+    `Order → Pickup ${pickupInput.value} → Delivery ${deliveryInput.value}`;
+};
+
+document.getElementById("resetBtn").onclick = () => {
+  statusBox.textContent = "System Reset";
+};
+
+/* ================= INIT ================= */
 (async function init() {
   await fetchGrid();
   renderGrid();
-  await refreshOrders();
-  showAgvStatus("IDLE");
-  logStatus('Warehouse AGV system ready');
 })();

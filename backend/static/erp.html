@@ -3,29 +3,40 @@
 <head>
     <meta charset="UTF-8">
     <title>ERP Dashboard | Smart Warehouse</title>
+
     <link rel="stylesheet" href="/static/erp.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
+
 <body>
 
 <div class="container">
 
-    <!-- ================= SIDEBAR ================= -->
     <aside class="sidebar">
-        <h2>🏭 ERP SYSTEM</h2>
+        <div class="sidebar-header">
+            <h2>🏭 ERP SYSTEM</h2>
+            <p class="subtitle">Smart Warehouse</p>
+        </div>
 
-        <button onclick="showSection('overview')">📊 Overview</button>
-        <button onclick="goToInventory()">📦 Inventory</button>
-        <button onclick="showSection('orders')">🧾 Orders</button>
-        <button onclick="showSection('agv')">🚚 AGV Status</button>
-        <button onclick="showSection('reports')">📈 Reports</button>
+        <nav class="sidebar-menu">
+            <button onclick="showSection('overview')">📊 Overview</button>
+            <button onclick="goToInventory()">📦 Inventory</button>
+            <button onclick="showSection('orders')">🧾 Orders</button>
+            <button onclick="showSection('agv')">🚚 AGV Status</button>
+            <button onclick="showSection('reports')">📈 Reports</button>
+        </nav>
 
         <a href="/" class="back-btn">⬅ AGV Simulation</a>
     </aside>
 
-    <!-- ================= CONTENT ================= -->
     <main class="content">
 
-        <!-- ================= OVERVIEW ================= -->
+        <header class="top-header">
+            <h1>ERP Dashboard</h1>
+            <span class="header-tag">Warehouse Control Panel</span>
+        </header>
+
+        <!-- OVERVIEW -->
         <section id="overview" class="section">
             <h3>📊 System Overview</h3>
 
@@ -52,40 +63,33 @@
             </div>
         </section>
 
-        <!-- ================= ORDERS ================= -->
+        <!-- ORDERS -->
         <section id="orders" class="section hidden full-width">
+            <h3>🧾 Order Management</h3>
+            <p class="section-subtitle">ERP → WMS → AGV Workflow</p>
 
-            <h3>🧾 Orders (ERP → WMS → AGV)</h3>
-
-            <!-- CREATE ORDER -->
-            <div class="order-card">
+            <div class="card order-card">
                 <h4>Create New Order</h4>
 
                 <div class="order-grid">
-                    <div>
+                    <div class="form-group">
                         <label>Select Product (From WMS)</label>
                         <select id="pickupSelect"></select>
-
                         <div id="productInfo" class="product-info"></div>
                     </div>
 
-                    <div>
-                        <label>Delivery Location</label>
-                        <input type="number" id="deliveryRow" placeholder="Row">
-                        <input type="number" id="deliveryCol" placeholder="Column">
+                    <div class="form-group">
+                        <label>Delivery Location (Dock)</label>
+                        <select id="deliverySelect"></select>
                     </div>
                 </div>
 
-                <button class="submit-btn" onclick="createOrderERP()">
-                    🚀 Create Order
-                </button>
-
-                <p id="orderMsg"></p>
+                <button class="submit-btn" onclick="createOrderERP()">🚀 Create Order</button>
+                <p id="orderMsg" class="form-msg"></p>
             </div>
 
-            <!-- ORDER TABLE -->
-            <div class="table-card">
-                <h4>Order Management</h4>
+            <div class="card table-card">
+                <h4>Order Tracking</h4>
 
                 <table class="erp-table">
                     <thead>
@@ -97,6 +101,7 @@
                             <th>Action</th>
                         </tr>
                     </thead>
+
                     <tbody id="ordersTable">
                         <tr>
                             <td colspan="5">Loading orders...</td>
@@ -106,41 +111,28 @@
             </div>
         </section>
 
-        <!-- ================= AGV ================= -->
+        <!-- AGV -->
         <section id="agv" class="section hidden">
             <h3>🚚 AGV Live Status</h3>
 
-            <div class="agv-card">
-
+            <div class="card agv-card">
                 <div class="agv-info">
-                    <p><strong>Status:</strong> 
-                        <span id="agvStatusBadge" class="status-badge">Loading...</span>
-                    </p>
-
-                    <p><strong>Current Position:</strong> 
-                        (<span id="agvRow">-</span>, 
-                         <span id="agvCol">-</span>)
-                    </p>
-
-                    <p><strong>Current Order:</strong> 
-                        <span id="agvOrder">None</span>
-                    </p>
+                    <p><strong>Status:</strong> <span id="agvStatusBadge" class="status-badge">Loading...</span></p>
+                    <p><strong>Current Position:</strong> (<span id="agvRow">-</span>, <span id="agvCol">-</span>)</p>
+                    <p><strong>Current Order:</strong> <span id="agvOrder">None</span></p>
                 </div>
-
             </div>
         </section>
 
-        <!-- ================= REPORTS ================= -->
         <section id="reports" class="section hidden">
             <h3>📈 Reports & Analytics</h3>
-            <p>Performance charts coming soon 🚀</p>
+            <p class="placeholder-text">Coming soon 🚀</p>
         </section>
 
     </main>
 </div>
 
 <script src="/static/erp.js"></script>
-
 <script>
 function goToInventory() {
     window.location.href = "/static/inventory.html";

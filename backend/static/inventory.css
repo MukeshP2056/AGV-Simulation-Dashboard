@@ -2,15 +2,33 @@
    GLOBAL STYLES
 ================================ */
 
+:root {
+    --primary: #2563eb;
+    --primary-dark: #1e40af;
+    --secondary: #6b7280;
+    --success: #16a34a;
+    --warning: #f59e0b;
+    --danger: #dc2626;
+    --bg: #f3f4f6;
+    --card-bg: #ffffff;
+    --border: #e5e7eb;
+    --text-dark: #1f2937;
+    --text-light: #6b7280;
+}
+
+* {
+    box-sizing: border-box;
+}
+
 body {
     margin: 0;
-    background: #f4f6f9;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    color: #2c3e50;
+    background: var(--bg);
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    color: var(--text-dark);
 }
 
 .inventory-page {
-    padding: 30px 50px;
+    padding: 28px 48px;
 }
 
 /* ================================
@@ -21,18 +39,20 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 35px;
+    margin-bottom: 32px;
 }
 
 .inventory-header h1 {
     margin: 0;
-    font-size: 26px;
+    font-size: 28px;
     font-weight: 600;
+    letter-spacing: -0.3px;
 }
 
 .inventory-header p {
-    margin: 5px 0 0;
-    color: #7f8c8d;
+    margin: 6px 0 0;
+    color: var(--text-light);
+    font-size: 14px;
 }
 
 .header-actions {
@@ -45,33 +65,33 @@ body {
 ================================ */
 
 .btn {
-    padding: 8px 16px;
-    border-radius: 6px;
-    text-decoration: none;
+    padding: 9px 18px;
+    border-radius: 8px;
     font-size: 14px;
     font-weight: 500;
-    background: #007bff;
-    color: white;
+    background: var(--primary);
+    color: #fff;
     border: none;
     cursor: pointer;
-    transition: 0.3s ease;
+    transition: all 0.25s ease;
 }
 
 .btn:hover {
-    background: #0056b3;
+    background: var(--primary-dark);
+    transform: translateY(-1px);
 }
 
 .btn.secondary {
-    background: #6c757d;
+    background: var(--secondary);
 }
 
 .btn.secondary:hover {
-    background: #545b62;
+    background: #4b5563;
 }
 
 .btn.full {
     width: 100%;
-    margin-top: 20px;
+    margin-top: 18px;
 }
 
 /* ================================
@@ -80,7 +100,7 @@ body {
 
 .inventory-content {
     display: flex;
-    gap: 30px;
+    gap: 28px;
     align-items: flex-start;
 }
 
@@ -89,10 +109,17 @@ body {
 ================================ */
 
 .card {
-    background: white;
-    border-radius: 10px;
-    padding: 25px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+    background: var(--card-bg);
+    border-radius: 14px;
+    padding: 26px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.06);
+    border: 1px solid var(--border);
+}
+
+.card h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    font-weight: 600;
 }
 
 .form-card {
@@ -110,8 +137,8 @@ body {
 .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 18px 20px;
-    margin-top: 15px;
+    gap: 16px 20px;
+    margin-top: 14px;
 }
 
 label {
@@ -119,24 +146,31 @@ label {
     font-weight: 500;
     margin-bottom: 6px;
     display: block;
-    color: #34495e;
+    color: var(--text-dark);
 }
 
 input,
 select {
     width: 100%;
-    padding: 8px 10px;
-    border-radius: 6px;
-    border: 1px solid #dcdde1;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
     font-size: 14px;
-    transition: 0.2s ease;
+    background: #fff;
+    transition: all 0.2s ease;
 }
 
 input:focus,
 select:focus {
     outline: none;
-    border-color: #007bff;
-    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.1);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+/* Disabled rack slots */
+select option:disabled {
+    color: #9ca3af;
+    background: #f3f4f6;
 }
 
 /* ================================
@@ -146,49 +180,69 @@ select:focus {
 .inventory-table {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 15px;
+    margin-top: 18px;
     font-size: 14px;
 }
 
 .inventory-table thead {
-    background: #f1f3f6;
+    background: #f9fafb;
 }
 
 .inventory-table th {
-    padding: 12px 10px;
-    text-align: center;
+    padding: 12px;
     font-weight: 600;
-    color: #34495e;
-    border-bottom: 2px solid #e1e4e8;
+    text-align: center;
+    color: var(--text-dark);
+    border-bottom: 2px solid var(--border);
 }
 
 .inventory-table td {
-    padding: 10px;
+    padding: 11px;
     text-align: center;
-    border-bottom: 1px solid #ecf0f1;
+    border-bottom: 1px solid var(--border);
+}
+
+.inventory-table tbody tr {
+    transition: background 0.2s ease;
 }
 
 .inventory-table tbody tr:hover {
-    background: #f9fbfd;
+    background: #f9fafb;
 }
 
 /* ================================
-   UPDATE BUTTON
+   ACTION BUTTONS
 ================================ */
 
 .update-btn {
-    padding: 5px 12px;
-    background: #ff9800;
+    padding: 6px 14px;
+    background: var(--warning);
     color: white;
     border: none;
-    border-radius: 5px;
+    border-radius: 6px;
     font-size: 13px;
     cursor: pointer;
-    transition: 0.3s ease;
+    transition: 0.25s ease;
 }
 
 .update-btn:hover {
-    background: #e68900;
+    background: #d97706;
+}
+
+/* Future delete button ready */
+.delete-btn {
+    padding: 6px 12px;
+    background: var(--danger);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    margin-left: 6px;
+}
+
+.delete-btn:hover {
+    background: #b91c1c;
 }
 
 /* ================================
@@ -196,7 +250,6 @@ select:focus {
 ================================ */
 
 @media (max-width: 1000px) {
-
     .inventory-content {
         flex-direction: column;
     }
